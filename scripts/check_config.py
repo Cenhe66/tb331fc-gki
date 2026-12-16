@@ -26,7 +26,6 @@ REQUIRED_Y = [
     "CONFIG_NETFILTER_XT_SET",
     "CONFIG_TMPFS_POSIX_ACL",
     "CONFIG_TMPFS_XATTR",
-    "CONFIG_NF_CONNTRACK_NETLINK",
     # Optional nftables / bridge netfilter (wanted for Docker bridge inside container)
     "CONFIG_NF_TABLES",
     "CONFIG_NF_TABLES_INET",

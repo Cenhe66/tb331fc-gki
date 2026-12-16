@@ -38,11 +38,11 @@ jobs:
       - name: Add swap (helps ThinLTO link on 7 GB runners)
         run: |
           if ! swapon --show | grep -q '/swapfile'; then
-            sudo fallocate -l 8G /swapfile || \
-              sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 status=none
-            sudo chmod 600 /swapfile
-            sudo mkswap /swapfile
-            sudo swapon /swapfile
+            { sudo fallocate -l 8G /swapfile || \
+              sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 status=none; } || true
+            sudo chmod 600 /swapfile 2>/dev/null || true
+            sudo mkswap /swapfile || true
+            sudo swapon /swapfile || echo "::warning::swap could not be enabled"
           fi
           free -h
           df -h /
