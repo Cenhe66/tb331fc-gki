@@ -43,10 +43,12 @@ def main():
             enabled.append(k)
         elif a == "y" and b == "n":
             disabled.append(k)
-        elif a is None:
+        elif a is None and b == "y":
             enabled.append(k)
         elif b is None:
             changed.append((k, a, "(removed)"))
+        elif a is None:
+            changed.append((k, "(absent)", b))
         else:
             changed.append((k, a, b))
 

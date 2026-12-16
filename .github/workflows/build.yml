@@ -120,6 +120,10 @@ jobs:
         run: |
           set -o pipefail
           export PATH="$HOME/gki-cache/clang-r450784e/bin:$PATH"
+          # Without this, scripts/setlocalversion finds the parent
+          # build-repo checkout from inside kernel/ and appends "+" to the
+          # release string. Setting it (even to empty) suppresses that.
+          export LOCALVERSION=""
           make -C kernel O="$PWD/out" ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- \
             -j"$(nproc)" Image 2>&1 | tee build.log

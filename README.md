@@ -13,19 +13,28 @@ Kernel source: AOSP ACK `android13-5.15`, exact commit
    (Droidspaces official GKI SYSVIPC kABI padding patch).
 4. Uses `configs/tb331fc_defconfig` = the stock device `/proc/config.gz`
    (also committed as `configs/stock_running.config.txt`) plus the official
-   Droidspaces GKI option list; LTO is switched from Full to Thin,
-   DEBUG_INFO/BTF and TRIM_UNUSED_KSYMS are off, and `CONFIG_LOCALVERSION`
-   reproduces the stock uname string. `config_diff.txt` in the artifact shows
-   every single change versus the running stock kernel.
+   Droidspaces GKI option list. `LTO_CLANG_FULL` is switched to Thin and
+   `TRIM_UNUSED_KSYMS` is disabled. `DEBUG_INFO`/`DEBUG_INFO_DWARF4`/BTF
+   (including `DEBUG_INFO_BTF_MODULES`) stay ON: they add `btf_data_size` and
+   `btf_data` to `struct module`, which is reachable from many exported
+   symbols' type graphs and would otherwise change thousands of kABI CRCs.
+   `CONFIG_LOCALVERSION` reproduces the stock uname string, and
+   `LOCALVERSION=""` is exported during the build so `setlocalversion` does
+   not append a spurious `+`. `config_diff.txt` in the artifact shows every
+   single change versus the running stock kernel.
 5. Builds raw `arch/arm64/boot/Image` with `make O=out ... Image`.
-6. Validates every exported symbol CRC required by all 454 kernel modules
-   on the device (237 in vendor_boot ramdisk, 216 in vendor_dlkm, 1 in
-   system_dlkm) against the freshly generated `out/Module.symvers`.
-   **The boot image is only packed if 0 symbols are missing and 0 CRCs differ.**
+6. Validates `out/vmlinux.symvers` against the full stock kernel export table
+   (`crc_expected/stock_kernel_exports.json`, 7750 symbols extracted from the
+   stock Image) and every symbol imported by the 454 vendor kernel modules
+   (also 1040 symbols provided by other vendor `.ko` files and 10 `zs_*`
+   symbols absent from both the stock kernel and all vendor modules are
+   reported as informational).
+   **The boot image is only packed if 0 stock exports are missing/changed
+   and 0 vendor-required kernel symbols have a different CRC.**
 7. Packs the stock boot header v4 (no ramdisk, empty cmdline) + new Image
    into `boot_tb331fc_custom.img` (96 MiB, same as boot_a partition).
-8. Uploads artifacts: boot image, raw Image, Module.symvers, `.config`,
-   CRC report, build log.
+8. Uploads artifacts: boot image, raw Image, `out/vmlinux.symvers`, `.config`
+   copies, CRC report, config diff, build log.
 
 ## Deliberately NOT enabled
 
