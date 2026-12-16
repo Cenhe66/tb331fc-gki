@@ -51,6 +51,13 @@ REQUIRED_Y = [
     "CONFIG_LTO_CLANG",
     "CONFIG_LTO_CLANG_THIN",
     "CONFIG_CFI_CLANG",
+    # Must stay on to match the stock struct module layout: BTF_MODULES adds
+    # btf_data_size/btf_data fields, and struct module is reachable from many
+    # exported symbols' type graphs (device_driver, file_operations, ...).
+    "CONFIG_DEBUG_INFO",
+    "CONFIG_DEBUG_INFO_DWARF4",
+    "CONFIG_DEBUG_INFO_BTF",
+    "CONFIG_DEBUG_INFO_BTF_MODULES",
 ]
 
 REQUIRED_NOT_SET = [

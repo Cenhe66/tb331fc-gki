@@ -33,7 +33,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential bc bison flex libssl-dev libelf-dev cpio rsync \
             zip unzip xz-utils lz4 zstd python3 patch ca-certificates curl \
-            binutils-aarch64-linux-gnu
+            binutils-aarch64-linux-gnu dwarves
           df -h /
 
       - name: Add swap (helps ThinLTO link on 7 GB runners)
@@ -108,7 +108,10 @@ jobs:
           cp configs/tb331fc_defconfig out/.config
           make -C kernel O="$PWD/out" ARCH=arm64 LLVM=1 olddefconfig
           cp out/.config out/.config.after_olddefconfig
+          pahole --version
           python3 scripts/check_config.py out/.config
+          cp out/.config out_config.txt
+          cp out/.config.after_olddefconfig out_config.after_olddefconfig.txt
           python3 scripts/config_diff.py configs/stock_running.config.txt \
             out/.config > config_diff.txt || true
           cat config_diff.txt
@@ -157,4 +160,6 @@ jobs:
             out/vmlinux.symvers
             out/.config
             out/.config.after_olddefconfig
+            out_config.txt
+            out_config.after_olddefconfig.txt
             config_diff.txt
