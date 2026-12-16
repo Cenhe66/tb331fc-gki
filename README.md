@@ -12,9 +12,11 @@ Kernel source: AOSP ACK `android13-5.15`, exact commit
 3. Applies `patches/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch`
    (Droidspaces official GKI SYSVIPC kABI padding patch).
 4. Uses `configs/tb331fc_defconfig` = the stock device `/proc/config.gz`
-   plus Droidspaces GKI options and optional nftables/br_netfilter; LTO is
-   switched from Full to Thin, DEBUG_INFO/BTF and TRIM_UNUSED_KSYMS are off,
-   and `CONFIG_LOCALVERSION` reproduces the stock uname string.
+   (also committed as `configs/stock_running.config.txt`) plus the official
+   Droidspaces GKI option list; LTO is switched from Full to Thin,
+   DEBUG_INFO/BTF and TRIM_UNUSED_KSYMS are off, and `CONFIG_LOCALVERSION`
+   reproduces the stock uname string. `config_diff.txt` in the artifact shows
+   every single change versus the running stock kernel.
 5. Builds raw `arch/arm64/boot/Image` with `make O=out ... Image`.
 6. Validates every exported symbol CRC required by all 454 kernel modules
    on the device (237 in vendor_boot ramdisk, 216 in vendor_dlkm, 1 in
@@ -29,6 +31,18 @@ Kernel source: AOSP ACK `android13-5.15`, exact commit
 
 - `CONFIG_CFS_BANDWIDTH` (CPU quota, `--cpus`)
 - `CONFIG_CGROUP_PIDS` (process limit, `--pids-limit`)
+- `CONFIG_NF_TABLES` / `CONFIG_NFT_*`
+- `CONFIG_BRIDGE_NETFILTER` / `CONFIG_NF_CONNTRACK_BRIDGE`
+
+The nftables and bridge-netfilter options were dropped on purpose even though
+they build fine: `NF_TABLES` embeds `struct netns_nftables` in `struct net`,
+which shifts `net->gen` and every field after it, and `BRIDGE_NETFILTER` adds
+`SKB_EXT_BRIDGE_NF` at the head of `enum skb_ext_id`. Vendor modules
+(cfg80211, qcacld, ...) are compiled against the stock layout and call the
+inline `net_generic()`, so those layout shifts break them at runtime even
+though every symbol CRC still matches - CRC checks only see type signatures.
+Use the legacy iptables backend inside containers (`iptables-legacy`); modern
+`iptables-nft` / `nft` will not work on this kernel.
 
 Enabling either changes scheduler/cgroup struct layouts and breaks the CRC of
 thousands of exported symbols on GKI 5.15; vendor modules then refuse to load.

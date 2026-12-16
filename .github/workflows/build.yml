@@ -32,7 +32,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential bc bison flex libssl-dev libelf-dev cpio rsync \
-            zip unzip xz-utils lz4 zstd python3 patch ca-certificates curl
+            zip unzip xz-utils lz4 zstd python3 patch ca-certificates curl \
+            binutils-aarch64-linux-gnu
           df -h /
 
       - name: Add swap (helps ThinLTO link on 7 GB runners)
@@ -108,6 +109,9 @@ jobs:
           make -C kernel O="$PWD/out" ARCH=arm64 LLVM=1 olddefconfig
           cp out/.config out/.config.after_olddefconfig
           python3 scripts/check_config.py out/.config
+          python3 scripts/config_diff.py configs/stock_running.config.txt \
+            out/.config > config_diff.txt || true
+          cat config_diff.txt
 
       - name: Build kernel Image
         run: |
@@ -116,11 +120,14 @@ jobs:
           make -C kernel O="$PWD/out" ARCH=arm64 LLVM=1 LLVM_IAS=1 \
             CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- \
             -j"$(nproc)" Image 2>&1 | tee build.log
-          ls -l out/arch/arm64/boot/Image out/Module.symvers out/vmlinux
+          ls -l out/arch/arm64/boot/Image out/vmlinux.symvers out/vmlinux
 
       - name: Validate kABI CRC against all device vendor modules
         run: |
-          python3 scripts/validate_crc.py out/Module.symvers \
+          # `make Image` runs modpost with MODPOST_VMLINUX=1, which writes
+          # vmlinux.symvers (same format as Module.symvers). Module.symvers
+          # itself is only produced when building modules.
+          python3 scripts/validate_crc.py out/vmlinux.symvers \
             crc_expected/symbols.json --report crc_report.txt
 
       - name: Pack boot_a boot image
@@ -131,7 +138,7 @@ jobs:
             --output boot_tb331fc_custom.img \
             --partition-size 100663296
           sha256sum boot_tb331fc_custom.img out/arch/arm64/boot/Image \
-            out/Module.symvers > checksums.txt
+            out/vmlinux.symvers > checksums.txt
           cat checksums.txt
 
       - name: Upload build outputs
@@ -147,5 +154,7 @@ jobs:
             crc_report.txt.json
             build.log
             out/arch/arm64/boot/Image
-            out/Module.symvers
+            out/vmlinux.symvers
             out/.config
+            out/.config.after_olddefconfig
+            config_diff.txt
