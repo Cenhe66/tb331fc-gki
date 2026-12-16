@@ -1,0 +1,151 @@
+name: Build TB331FC Droidspaces GKI kernel
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      KERNEL_SHA: 5682afbff3e05dd498ad1323704730374ef95383
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/share/swift /usr/local/lib/android \
+            /usr/local/.ghcup /opt/ghc /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/powershell /usr/share/miniconda /usr/local/lib/node_modules \
+            2>/dev/null || true
+          sudo apt-get clean
+          df -h /
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev cpio rsync \
+            zip unzip xz-utils lz4 zstd python3 patch ca-certificates curl
+          df -h /
+
+      - name: Add swap (helps ThinLTO link on 7 GB runners)
+        run: |
+          if ! swapon --show | grep -q '/swapfile'; then
+            sudo fallocate -l 8G /swapfile || \
+              sudo dd if=/dev/zero of=/swapfile bs=1M count=8192 status=none
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          fi
+          free -h
+          df -h /
+
+      - name: Cache kernel tarball and clang prebuilt
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/gki-cache/kernel_common-${{ env.KERNEL_SHA }}.tar.gz
+            ~/gki-cache/clang-r450784e
+          key: gki-cache-${{ env.KERNEL_SHA }}-r450784e-${{ runner.os }}-v1
+
+      - name: Fetch kernel source (aosp-mirror/kernel_common @ exact commit)
+        run: |
+          mkdir -p "$HOME/gki-cache" kernel
+          TAR="$HOME/gki-cache/kernel_common-${KERNEL_SHA}.tar.gz"
+          if [ ! -s "$TAR" ]; then
+            curl -fL --retry 3 -o "$TAR" \
+              "https://github.com/aosp-mirror/kernel_common/archive/${KERNEL_SHA}.tar.gz"
+          fi
+          tar -xzf "$TAR" -C kernel --strip-components=1
+          test -f kernel/Makefile
+          ls kernel/Makefile kernel/arch/arm64/configs/gki_defconfig
+
+      - name: Fetch AOSP clang r450784e (14.0.7)
+        run: |
+          CLANG="$HOME/gki-cache/clang-r450784e"
+          mkdir -p "$HOME/gki-cache"
+          if [ ! -x "$CLANG/bin/clang" ]; then
+            rm -rf "$CLANG" "$HOME/gki-cache/clang-extract" \
+                   "$HOME/gki-cache/clang.tar.gz"
+            curl -fL --retry 3 -o "$HOME/gki-cache/clang.tar.gz" \
+              "https://github.com/LeafOS-experimental/android_prebuilts_clang_kernel_linux-x86_clang-r450784e/archive/refs/heads/leaf-4.0.tar.gz"
+            mkdir -p "$HOME/gki-cache/clang-extract"
+            tar -xzf "$HOME/gki-cache/clang.tar.gz" \
+              -C "$HOME/gki-cache/clang-extract" --strip-components=1
+            mv "$HOME/gki-cache/clang-extract" "$CLANG"
+            rm -f "$HOME/gki-cache/clang.tar.gz"
+          fi
+          # This mirror stores clang-14 and libclang-cpp in Git LFS; the
+          # GitHub source archive only contains pointer files.
+          python3 scripts/fetch_lfs.py \
+            --repo LeafOS-experimental/android_prebuilts_clang_kernel_linux-x86_clang-r450784e \
+            --dest "$CLANG" \
+            bin/clang-14 lib64/libclang-cpp.so.14git
+          chmod +x "$CLANG"/bin/* 2>/dev/null || true
+          export PATH="$CLANG/bin:$PATH"
+          clang --version
+          ld.lld --version
+
+      - name: Apply Droidspaces GKI SYSVIPC kABI patch
+        run: |
+          cd kernel
+          patch --batch --forward -p1 \
+            < ../patches/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch
+          cd ..
+
+      - name: Prepare and check kernel config
+        run: |
+          export PATH="$HOME/gki-cache/clang-r450784e/bin:$PATH"
+          mkdir -p out
+          cp configs/tb331fc_defconfig out/.config
+          make -C kernel O="$PWD/out" ARCH=arm64 LLVM=1 olddefconfig
+          cp out/.config out/.config.after_olddefconfig
+          python3 scripts/check_config.py out/.config
+
+      - name: Build kernel Image
+        run: |
+          set -o pipefail
+          export PATH="$HOME/gki-cache/clang-r450784e/bin:$PATH"
+          make -C kernel O="$PWD/out" ARCH=arm64 LLVM=1 LLVM_IAS=1 \
+            CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- \
+            -j"$(nproc)" Image 2>&1 | tee build.log
+          ls -l out/arch/arm64/boot/Image out/Module.symvers out/vmlinux
+
+      - name: Validate kABI CRC against all device vendor modules
+        run: |
+          python3 scripts/validate_crc.py out/Module.symvers \
+            crc_expected/symbols.json --report crc_report.txt
+
+      - name: Pack boot_a boot image
+        run: |
+          python3 scripts/make_bootimg.py \
+            --header boot/boot_v4_header.bin \
+            --kernel out/arch/arm64/boot/Image \
+            --output boot_tb331fc_custom.img \
+            --partition-size 100663296
+          sha256sum boot_tb331fc_custom.img out/arch/arm64/boot/Image \
+            out/Module.symvers > checksums.txt
+          cat checksums.txt
+
+      - name: Upload build outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tb331fc-gki-build
+          if-no-files-found: warn
+          path: |
+            boot_tb331fc_custom.img
+            checksums.txt
+            crc_report.txt
+            crc_report.txt.json
+            build.log
+            out/arch/arm64/boot/Image
+            out/Module.symvers
+            out/.config
