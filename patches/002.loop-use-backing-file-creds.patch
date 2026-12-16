@@ -1,0 +1,61 @@
+From: TB331FC GKI maintainers <noreply@example.invalid>
+Subject: [PATCH] loop: run backing file I/O with the opener's credentials
+
+The loop device processes requests on a per-device workqueue, i.e. in
+kworker context with the kernel's credentials, not in the context of the
+process that configured the loop device.  Buffered reads and writes issued
+through vfs_iter_read()/vfs_iter_write() call security_file_permission(),
+which revalidates permissions using current_cred() when the worker's SID
+does not match the SID recorded when the backing file was opened.
+
+On Android with SELinux in enforcing mode this makes buffered loop I/O fail
+with -EACCES, which the loop driver reports as -EIO, even though the backing
+file was opened successfully and the caller is allowed to use it.  Direct
+I/O avoids the check only because it calls ->read_iter()/->write_iter()
+without going through security_file_permission(), which is why direct I/O
+backing files keep working.
+
+Switch to the backing file's opener credentials (file->f_cred) while the
+worker performs the backing file operation.  This is the same set of
+credentials that was validated when the file was opened, so permission
+revalidation succeeds, and it also gives filesystems the correct credentials
+for the I/O.  Restore the worker's original credentials afterwards.
+
+This only changes loop.c request handling and does not alter any exported
+symbol or structure layout, so the kernel kABI is unaffected.
+
+diff --git a/drivers/block/loop.c b/drivers/block/loop.c
+--- a/drivers/block/loop.c
++++ b/drivers/block/loop.c
+@@ -55,6 +55,7 @@
+ #include <linux/fs.h>
+ #include <linux/pagemap.h>
+ #include <linux/file.h>
++#include <linux/cred.h>
+ #include <linux/stat.h>
+ #include <linux/errno.h>
+ #include <linux/major.h>
+@@ -2216,6 +2217,7 @@ static void loop_handle_cmd(struct loop_cmd *cmd)
+ 	int ret = 0;
+ 	struct mem_cgroup *old_memcg = NULL;
+ 	const bool use_aio = cmd->use_aio;
++	const struct cred *old_cred;
+ 
+ 	if (write && (lo->lo_flags & LO_FLAGS_READ_ONLY)) {
+ 		ret = -EIO;
+@@ -2234,7 +2236,15 @@ static void loop_handle_cmd(struct loop_cmd *cmd)
+ 	 * do_req_filebacked() has returned unless we are sure that 'cmd' has
+ 	 * not yet been completed.
+ 	 */
++	/*
++	 * The workqueue worker runs with kernel credentials, but the
++	 * backing file was opened by the caller of loop_configure().
++	 * Perform the file I/O with those credentials so that security and
++	 * filesystem checks see the opener's security context.
++	 */
++	old_cred = override_creds(lo->lo_backing_file->f_cred);
+ 	ret = do_req_filebacked(lo, rq);
++	revert_creds(old_cred);
+ 
+ 	if (cmd_blkcg_css)
+ 		kthread_associate_blkcg(NULL);

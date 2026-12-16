@@ -9,8 +9,16 @@ Kernel source: AOSP ACK `android13-5.15`, exact commit
 
 1. Fetches `aosp-mirror/kernel_common` at the exact stock commit (tarball).
 2. Fetches AOSP clang r450784e (14.0.7) from the LeafOS mirror.
-3. Applies `patches/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch`
-   (Droidspaces official GKI SYSVIPC kABI padding patch).
+3. Applies all `patches/0*.patch` in order:
+   - `001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch`: Droidspaces official
+     GKI SYSVIPC kABI padding patch.
+   - `002.loop-use-backing-file-creds.patch`: runs loop backing-file I/O with
+     the backing file opener's credentials (`file->f_cred`) instead of the
+     kworker's kernel credentials. Without it, SELinux `security_file_permission`
+     rejects buffered loop reads/writes in kworker context (`u:r:kernel:s0`)
+     with `-EACCES` -> `-EIO`, breaking ext4/f2fs container image mounts.
+     Only internal `loop.c` request handling changes; no exported symbol or
+     struct layout is affected.
 4. Uses `configs/tb331fc_defconfig` = the stock device `/proc/config.gz`
    (also committed as `configs/stock_running.config.txt`) plus the official
    Droidspaces GKI option list. `LTO_CLANG_FULL` is switched to Thin and

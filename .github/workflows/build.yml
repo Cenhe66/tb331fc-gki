@@ -94,11 +94,13 @@ jobs:
           clang --version
           ld.lld --version
 
-      - name: Apply Droidspaces GKI SYSVIPC kABI patch
+      - name: Apply kernel patches
         run: |
           cd kernel
-          patch --batch --forward -p1 \
-            < ../patches/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch
+          for p in ../patches/0*.patch; do
+            echo "Applying $p"
+            patch --batch --forward -p1 < "$p"
+          done
           cd ..
 
       - name: Prepare and check kernel config
