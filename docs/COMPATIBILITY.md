@@ -85,7 +85,11 @@ adb shell uname -a
 
 随后仍需先在目标机上备份原厂 `boot_a`，再按 README 的刷入流程验证。
 
-## 4. 回滚
+## 4. 获取方式
+
+优先从 [GitHub Releases](https://github.com/Cenhe66/tb331fc-gki/releases/latest) 下载精简刷机包；完整构建产物可从 Actions artifact 获取。详见 [`ARTIFACT.md`](ARTIFACT.md)。
+
+## 5. 回滚
 
 刷机前始终保留目标机自己的原厂 `boot_a.img`。出现无法开机、模块加载失败或外设异常时：
 

@@ -6,6 +6,7 @@
 - **验证系统基线**：移植 HyperOS 2.0.4.0 + ZUI 16 vendor
 - **内核基线**：AOSP ACK `android13-5.15`，commit `5682afbff3e05dd498ad1323704730374ef95383`（Makefile 5.15.123）
 - **内核版本字符串**：`5.15.123-android13-8-00044-g5682afbff3e0-ab11501453`
+- **发布包（推荐）**：[GitHub Releases](https://github.com/Cenhe66/tb331fc-gki/releases/latest) 下载 `tb331fc-droidspaces-gki-v1.0.0.zip`，解压即可校验并刷机
 - **构建方式**：GitHub Actions 云端构建，无需本地交叉编译环境
 - **刷入内容**：仅替换 `boot_a`，不改 `system` / `vendor` / `init_boot`
 
@@ -67,18 +68,39 @@ out/vmlinux.symvers       SHA-256 b7c6b258914fc224d4b10c89a8b843bfd65d44f89d789b
 
 ## 四、如何使用
 
-### 1. 获取构建产物
+### 1. 获取发布包（推荐）
+
+1. 打开 [GitHub Releases](https://github.com/Cenhe66/tb331fc-gki/releases/latest) 页面。
+2. 下载最新版本刷机包，例如 `tb331fc-droidspaces-gki-v1.0.0.zip`。
+3. 解压到任意目录，包内包含：
+   - `boot_tb331fc_custom.img`
+   - `checksums.txt`
+   - `verify_artifact.py`
+   - `crc_report.txt`
+   - `config_diff.txt`
+   - `README.md`、`刷机说明.txt`
+4. 在解压目录内校验刷机包（可选但建议）：
+
+```powershell
+python verify_artifact.py boot_tb331fc_custom.img
+Get-FileHash boot_tb331fc_custom.img -Algorithm SHA256
+Get-Content checksums.txt
+```
+
+预期 `boot_tb331fc_custom.img` 的 SHA-256 为 `c952d23df772ab9b09ea822cad1bf926d0bc409007685a3ca48fd2cb20470f1c`。
+
+### 备选：从 Actions artifact 获取完整构建输出
+
+如需查看原始 Image、`vmlinux.symvers`、`.config`、`build.log` 等完整构建产物：
 
 1. 打开本仓库的 **Actions** 页面。
 2. 选择最新的成功运行：`Build TB331FC Droidspaces GKI kernel`。
-3. 在页面底部下载 artifact **`tb331fc-gki-build`** 并解压。
-4. 在仓库根目录校验产物（将 `<解压目录>` 替换为实际路径）：
+3. 在页面底部下载 artifact **`tb331fc-gki-build`** 并解压（artifact 有保留期限，过期后重新运行即可）。
+4. 用仓库根目录的脚本校验（将 `<解压目录>` 替换为实际路径）：
 
 ```powershell
 python scripts/verify_artifact.py <解压目录>\boot_tb331fc_custom.img <解压目录>\out\arch\arm64\boot\Image
 ```
-
-也可以直接运行 `workflow_dispatch` 手动重新构建。artifact 有保留期限，过期后重新运行即可。
 
 ### 2. 刷入前准备
 
@@ -127,7 +149,23 @@ fastboot reboot
 
 ---
 
-## 五、Artifact 内容
+## 五、发布包与 Artifact 内容
+
+### Release 刷机包（推荐）
+
+`tb331fc-droidspaces-gki-v1.0.0.zip` 内包含：
+
+| 文件 | 说明 |
+| --- | --- |
+| `boot_tb331fc_custom.img` | **刷入 `boot_a` 的最终镜像**（96 MiB，原厂 boot header v4 + 新 Image，ramdisk_size=0，零填充） |
+| `checksums.txt` | boot 镜像、Image、`vmlinux.symvers` 的 SHA-256 |
+| `verify_artifact.py` | 解压目录内可直接运行的刷前校验脚本 |
+| `crc_report.txt` | stock 导出符号与 vendor 模块符号的 kABI/CRC 校验报告 |
+| `config_diff.txt` | 生成配置相对设备原厂配置的全部差异 |
+| `README.md` | 项目说明与完整使用文档 |
+| `刷机说明.txt` | 精简刷机、验证与回滚步骤 |
+
+### Actions Artifact（完整构建产物）
 
 | 文件 | 说明 |
 | --- | --- |

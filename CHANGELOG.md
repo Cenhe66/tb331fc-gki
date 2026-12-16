@@ -13,6 +13,7 @@
 - kABI/CRC 门禁：校验全部 7750 个 stock 内核导出符号及 454 个 vendor 模块依赖符号；校验失败则不打包、不上传可用镜像。
 - 96 MiB `boot_a` 镜像打包脚本与刷前校验脚本 `scripts/verify_artifact.py`。
 - 新增项目介绍与使用文档：`README.md`、`docs/ARTIFACT.md`、`docs/COMPATIBILITY.md`、`docs/VERIFICATION.md`。
+- 发布 GitHub Releases 刷机包 `tb331fc-droidspaces-gki-v1.0.0.zip`，内含 boot 镜像、校验脚本、CRC 报告、配置差异与精简刷机说明。
 
 ### 配置与构建细节
 
